@@ -29,15 +29,9 @@ nanobind_add_module(_newtype NB_STATIC STABLE_ABI FREE_THREADED Bindings.cpp ${L
 target_include_directories(_newtype PRIVATE "${PROJECT_ROOT}/include")
 target_compile_definitions(_newtype PRIVATE PROJECT_VERSION="${PROJECT_VERSION_TEXT}")
 
-# clang-cl leaves the divisions of 128-bit integers and the question of the instructions of the processor to the library
-# of Clang, which the linker of Visual Studio does not look for.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    get_filename_component(CLANG_FOLDER "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    file(GLOB CLANG_BUILTINS "${CLANG_FOLDER}/../lib/clang/*/lib/windows/clang_rt.builtins-x86_64.lib")
-    target_link_libraries(_newtype PRIVATE ${CLANG_BUILTINS})
-endif()
-
-if(WIN32)
+if(EMSCRIPTEN)
+    set(DEPENDENCY_SYSTEM web)
+elseif(WIN32)
     set(DEPENDENCY_SYSTEM windows)
 elseif(APPLE)
     set(DEPENDENCY_SYSTEM macos)
@@ -70,5 +64,9 @@ endif()
 
 install(TARGETS _newtype LIBRARY DESTINATION newtype)
 install(DIRECTORY newtype/ DESTINATION newtype PATTERN "__pycache__" EXCLUDE)
-nanobind_add_stub(_newtype_stub INSTALL_TIME MODULE newtype._newtype OUTPUT newtype/_newtype.pyi
-    PYTHON_PATH "." MARKER_FILE newtype/py.typed)
+
+# The stubs are read from the module, which only runs in the browser when it is built for it.
+if(NOT EMSCRIPTEN)
+    nanobind_add_stub(_newtype_stub INSTALL_TIME MODULE newtype._newtype OUTPUT newtype/_newtype.pyi
+        PYTHON_PATH "." MARKER_FILE newtype/py.typed)
+endif()

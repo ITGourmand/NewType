@@ -15,6 +15,9 @@
 #if defined(__x86_64__) || defined(__i386__)
 #define NEWTYPE_X86
 #include <immintrin.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 #elif defined(__aarch64__)
 #define NEWTYPE_NEON
 #include <arm_neon.h>
@@ -372,16 +375,45 @@ inline void transposeFours(Register (&rows)[4]) noexcept
 
 std::atomic<VectorRegisters> largestRegistersAllowed{VectorRegisters::Bits256};
 
+#if defined(NEWTYPE_X86) && defined(_MSC_VER)
+
+// __builtin_cpu_supports needs the library of Clang, which the linker of Visual Studio does not look for.
+__attribute__((target("xsave"))) VectorRegisters registersFoundByCpuid() noexcept
+{
+    constexpr int usesXsave = 1 << 27;
+    constexpr int hasSse41 = 1 << 19;
+    constexpr int hasAvx2 = 1 << 5;
+    constexpr unsigned long long savesWideRegisters = 0b110;
+    int answer[4] = {};
+    __cpuid(answer, 0);
+    const int lastQuestion = answer[0];
+    __cpuid(answer, 1);
+    const int features = answer[2];
+    if (lastQuestion >= 7 && (features & usesXsave) != 0 && (_xgetbv(0) & savesWideRegisters) == savesWideRegisters) {
+        __cpuidex(answer, 7, 0);
+        if ((answer[1] & hasAvx2) != 0) {
+            return VectorRegisters::Bits256;
+        }
+    }
+    return (features & hasSse41) != 0 ? VectorRegisters::Bits128 : VectorRegisters::None;
+}
+
+#endif
+
 // The processor is asked once.
 VectorRegisters registersOfTheProcessor() noexcept
 {
 #if defined(NEWTYPE_X86)
     static const VectorRegisters available = [] {
+#if defined(_MSC_VER)
+        return registersFoundByCpuid();
+#else
         __builtin_cpu_init();
         if (__builtin_cpu_supports("avx2") != 0) {
             return VectorRegisters::Bits256;
         }
         return __builtin_cpu_supports("sse4.1") != 0 ? VectorRegisters::Bits128 : VectorRegisters::None;
+#endif
     }();
     return available;
 #elif defined(NEWTYPE_NEON)

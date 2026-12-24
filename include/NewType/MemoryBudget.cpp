@@ -12,6 +12,10 @@
 #include <limits>
 
 #if defined(_WIN32)
+// The macros min and max would replace std::min and std::max.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #elif defined(__unix__) || defined(__APPLE__)

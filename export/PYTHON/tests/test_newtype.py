@@ -12,12 +12,16 @@ import time
 import unittest
 import warnings
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import MAX_EMAX, Decimal
 from fractions import Fraction
 from itertools import islice, product
 
 import newtype
 from newtype import Calculator, Number, Rounding, number_range
+
+IS_IN_THE_BROWSER = sys.platform == "emscripten"
+needs_threads = unittest.skipIf(IS_IN_THE_BROWSER, "Pyodide has no threads")
+needs_every_format = unittest.skipIf(IS_IN_THE_BROWSER, "Pyodide leaves out what decimal needs for its rarer formats")
 
 
 class NumberConversionTests(unittest.TestCase):
@@ -29,7 +33,7 @@ class NumberConversionTests(unittest.TestCase):
         self.assertEqual(Number(Decimal("-12.50")), Number("-25/2"))
         self.assertEqual(Number(Decimal("1E+3")), 1000)
         self.assertEqual(Number(Number("1/3")), Number("1/3"))
-        self.assertTrue(Number(Decimal("1E+999999999999999999")).is_giant)
+        self.assertTrue(Number(Decimal(f"1E+{MAX_EMAX}")).is_giant)
 
     def test_a_float_gives_its_exact_value(self) -> None:
         self.assertEqual(Number(0.5), Number("1/2"))
@@ -351,6 +355,7 @@ class EvaluateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             newtype.evaluate("1", maximum_characters=0)
 
+    @needs_threads
     def test_evaluations_run_in_parallel_threads(self) -> None:
         results = [""] * 4
 
@@ -364,6 +369,7 @@ class EvaluateTests(unittest.TestCase):
             thread.join()
         self.assertEqual([result.splitlines()[1].split(" = ")[-1] for result in results], ["1/7", "2/7", "3/7", "4/7"])
 
+    @needs_threads
     def test_ctrl_c_stops_a_long_computation(self) -> None:
         computations = (
             lambda: newtype.pi.digits().read(10**9),
@@ -381,6 +387,7 @@ class EvaluateTests(unittest.TestCase):
             self.assertLess(time.monotonic() - start, 5)
         self.assertEqual(newtype.evaluate("1 + 1"), "2")
 
+    @needs_threads
     def test_python_runs_while_a_calculator_computes(self) -> None:
         calculator = Calculator()
         steps = 0
@@ -392,6 +399,7 @@ class EvaluateTests(unittest.TestCase):
         self.assertGreater(steps, 100)
         self.assertEqual(calculator["y"], 7)
 
+    @needs_threads
     def test_a_calculator_is_shared_between_threads(self) -> None:
         calculator = Calculator()
         calculator.evaluate("count = 0")
@@ -409,6 +417,7 @@ class EvaluateTests(unittest.TestCase):
             thread.join()
         self.assertEqual(calculator["count"], 800)
 
+    @needs_threads
     def test_numbers_are_shared_between_threads(self) -> None:
         shared = newtype.sqrt(2) + newtype.sin(1)
         expected = shared.to_string(digits=500)
@@ -587,6 +596,7 @@ class HostileUseTests(unittest.TestCase):
         self.assertGreater(min(outcomes[name] for name in ("answers", "ExpressionError", "ZeroDivisionError", "ArithmeticError")), 30, outcomes)
         self.assertEqual(calculator.evaluate("1 + 1"), "2")
 
+    @needs_every_format
     def test_formats_take_any_fill_width_and_precision(self) -> None:
         for text in ("12345.678", "0", "-0.5", "1234567890123456789012345678901", "-1234567"):
             number = Number(text)
@@ -607,6 +617,7 @@ class HostileUseTests(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=specification):
                     format(number, specification)
 
+    @needs_every_format
     def test_formats_are_those_of_the_running_python(self) -> None:
         # Python 3.14 groups the digits after the point too, as in ".6,f".
         for text in ("-1234.56", "0.001234", "0", "123456", "-1.5"):
@@ -657,6 +668,7 @@ class HostileUseTests(unittest.TestCase):
         tiny = Number("10^-10^20")
         self.assertEqual((float(tiny), float(-tiny), bool(tiny)), (0.0, 0.0, True))
 
+    @needs_threads
     def test_a_stream_of_digits_is_shared_between_threads(self) -> None:
         stream = newtype.pi.digits()
         pieces: list[str] = []
@@ -675,6 +687,7 @@ class HostileUseTests(unittest.TestCase):
         self.assertEqual(length, 6 * (59 * 60 // 2 + 59))
         self.assertEqual(sorted("".join(pieces)), sorted(newtype.pi.digits().read(length)))
 
+    @needs_threads
     def test_a_reading_that_fails_loses_no_digit(self) -> None:
         stream = newtype.sin(1).digits()
         self.assertEqual(stream.read(7), "0.84147")
@@ -685,6 +698,7 @@ class HostileUseTests(unittest.TestCase):
         timer.join()
         self.assertEqual("0.84147" + stream.read(200), newtype.sin(1).digits().read(207))
 
+    @needs_threads
     def test_ctrl_c_is_heard_while_another_thread_has_its_turn(self) -> None:
         for shared, use in ((newtype.pi.digits(), lambda shared: shared.read(600_000)), (Calculator(), lambda shared: shared.evaluate("floor(exp(1) * 10^1200000)"))):
             thread = threading.Thread(target=use, args=(shared,))
@@ -737,6 +751,7 @@ class HostileUseTests(unittest.TestCase):
         self.assertEqual(calculator.evaluate("1 + 1"), "2")
 
     @unittest.skipUnless("fork" in multiprocessing.get_all_start_methods(), "needs processes that fork")
+    @needs_threads
     def test_processes_that_fork_compute(self) -> None:
         expected = [a_result_of_a_child(seed) for seed in range(12)]
         is_over = False
@@ -757,6 +772,7 @@ class HostileUseTests(unittest.TestCase):
             is_over = True
             busy.join()
 
+    @needs_every_format
     def test_errors_keep_no_memory(self) -> None:
         def fail_everywhere() -> None:
             for text in ("1/3", "sqrt(2) + pi", "10^10^20 - 1", "7^3000"):

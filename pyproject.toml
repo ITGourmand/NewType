@@ -7,12 +7,19 @@ name = "newtype"
 dynamic = ["version"]
 description = "Exact numbers of any size: integers, decimals, fractions, roots, pi and functions, and numbers too long to store"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.10"
+keywords = ["bignumber", "arbitrary-precision", "decimal", "fraction", "exact", "calculator"]
 classifiers = [
     "Programming Language :: C++",
     "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://itgourmand.github.io/NewType/"
+Source = "https://github.com/ITGourmand/NewType"
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
@@ -48,3 +55,8 @@ MACOSX_DEPLOYMENT_TARGET = "14.0"
 # The newest Visual Studio on the machine (CMake's default), with its clang-cl toolset.
 [tool.cibuildwheel.windows.environment]
 CMAKE_GENERATOR_TOOLSET = "ClangCL"
+
+# Pyodide, Python in the browser: each version of Python has its own wheel, without the stable ABI.
+[[tool.cibuildwheel.overrides]]
+select = "*pyodide*"
+config-settings = { "wheel.py-api" = "" }

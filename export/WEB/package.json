@@ -1,8 +1,18 @@
 {
-  "name": "newtype",
+  "name": "@itgourmand/newtype",
   "version": "0.0.0",
-  "description": "Exact arbitrary-precision decimal numbers compiled to WebAssembly",
+  "description": "Exact numbers of any size: integers, decimals, fractions, roots, pi and functions, and numbers too long to store",
+  "keywords": ["bignumber", "arbitrary-precision", "decimal", "fraction", "exact", "calculator", "webassembly"],
+  "license": "MIT",
+  "homepage": "https://itgourmand.github.io/NewType/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ITGourmand/NewType.git",
+    "directory": "export/WEB"
+  },
+  "publishConfig": { "access": "public" },
   "type": "module",
+  "engines": { "node": ">=22" },
   "exports": "./newtype.mjs",
   "files": ["newtype.mjs"]
 }

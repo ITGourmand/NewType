@@ -118,13 +118,19 @@ const calculations = () => {
     };
 };
 
+// The module is in the file beside this page, or in the page itself when a release makes a single file of them. A page opened
+// from a disk has no origin: its worker must be a classic one, and may import a data address only.
+const embeddedModule = element('module')?.textContent;
+const moduleAddress = embeddedModule ? `data:text/javascript;charset=utf-8,${encodeURIComponent(embeddedModule)}` : new URL('newtype.mjs', document.baseURI).href;
+const workerType = embeddedModule ? 'classic' : 'module';
+
 let worker;
 let isBusy = false;
 let figure;
 
 function startWorker() {
     worker?.terminate();
-    worker = new Worker(URL.createObjectURL(new Blob([`(${calculations})()`], { type: 'text/javascript' })), { type: 'module' });
+    worker = new Worker(URL.createObjectURL(new Blob([`(${calculations})()`], { type: 'text/javascript' })), { type: workerType });
     worker.onmessage = ({ data }) => {
         isBusy = false;
         show(data);
@@ -140,7 +146,7 @@ function evaluate() {
     if (isBusy) {
         element('duration').textContent = '…';
         const digits = Math.min(Math.max(Math.round(element('digits').valueAsNumber) || 1, 1), 100000);
-        worker.postMessage({ address: new URL('newtype.mjs', document.baseURI).href, expression, digits });
+        worker.postMessage({ address: moduleAddress, expression, digits });
     } else {
         show({ text: '' });
     }

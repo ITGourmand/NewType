@@ -12,7 +12,8 @@ namespace NewType::Internal {
 
 namespace {
 
-constexpr int modulusBits = 61;
+// The prime of Python, 2^61 - 1, or 2^31 - 1 where a hash has 32 bits.
+constexpr int modulusBits = sizeof(std::size_t) == sizeof(std::uint64_t) ? 61 : 31;
 constexpr std::uint64_t modulus = (std::uint64_t{1} << modulusBits) - 1;
 // What Python gives to the fractions whose denominator is a multiple of the modulus.
 constexpr std::uint64_t residueOfInfinity = 314159;
@@ -37,7 +38,7 @@ std::uint64_t power(std::uint64_t base, std::uint64_t exponent) noexcept
     return result;
 }
 
-// 10^exponent, the exponents counting modulo 2^61 - 2.
+// 10^exponent, the exponents counting modulo modulus - 1.
 std::uint64_t powerOfTenResidue(const Integer& exponent)
 {
     static const Immortal order{Integer(modulus - 1)};
@@ -47,7 +48,8 @@ std::uint64_t powerOfTenResidue(const Integer& exponent)
 std::uint64_t residueOf(const Magnitude& magnitude)
 {
     if (magnitude.isIntegerBelowLimbBase()) {
-        return magnitude.integerBelowLimbBase(); // below 10^18, itself below the modulus
+        const std::uint64_t integer = magnitude.integerBelowLimbBase();
+        return modulus > limbBase ? integer : integer % modulus;
     }
     static constexpr PreparedDivisor divisor(modulus);
     const std::uint64_t residue = remainderOfLimbs(magnitude, divisor);

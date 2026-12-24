@@ -200,6 +200,12 @@ Without a statement it reads one line at a time.
 
 ## Python
 
+```sh
+pip install newtype
+```
+
+There are wheels for Linux, macOS, Windows, and for Pyodide, Python in the browser.
+
 ```python
 from fractions import Fraction
 import newtype
@@ -224,8 +230,12 @@ A `Number` hashes, compares and rounds like the numbers of Python; `//` and `%` 
 
 ## JavaScript
 
+```sh
+npm install @itgourmand/newtype
+```
+
 ```js
-import createModule from './newtype.mjs';
+import createModule from '@itgourmand/newtype';    // or './newtype.mjs', the file itself
 
 const newtype = await createModule();
 const third = new newtype.Number('1/3');           // a string, a number, a BigInt or another Number
@@ -243,7 +253,7 @@ calculator.delete();                               // objects of a module are fr
 
 Errors throw `SyntaxError` for the syntax and `RangeError` for the rest. A string is read exactly; a JavaScript number counts for the decimal it prints.
 
-The demo page, `export/WEB/index.html`, is built beside the module: `python3 -m http.server -d .build/Web/linux/bin` shows it. The workflow `pages.yml` publishes it at each push once GitHub Pages is on (Settings > Pages > Source: GitHub Actions).
+The demo page, `export/WEB/index.html`, is built beside the module: `python3 -m http.server -d .build/Web/linux/bin` shows it. The workflow `pages.yml` publishes it at each push once GitHub Pages is on (Settings > Pages > Source: GitHub Actions). Each release also has it as a single file, which opens from a disk.
 
 ## Layout
 

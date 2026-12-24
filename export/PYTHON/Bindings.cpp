@@ -414,7 +414,6 @@ double toPythonFloat(const Number& number)
 // hash(1) == hash(1.0) == hash(Fraction(1)): the library hashes a number like Python does, for which -1 is an error.
 Py_hash_t hashOf(const Number& number)
 {
-    static_assert(sizeof(void*) == 8, "the hashes of 32-bit Python are different");
     const auto hash = static_cast<Py_hash_t>(computed(isLong(number), [&] { return std::hash<Number>()(number); }));
     return hash == -1 ? -2 : hash;
 }

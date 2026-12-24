@@ -11,6 +11,8 @@
 #   ONLY="linux python"      the parts that "make" and "make test" cover, among: linux windows macos python web.
 #                            Without it, a part this machine cannot build is skipped; named here, it is an error.
 #   FILTER=text              "make test" runs only the C++ tests whose name holds this text
+#   STATIC=1                 Linux programs that hold the C library too and run on any Linux, in .build/Native/linux-static;
+#                            what the releases use. Not for a program that loads libraries itself (OpenGL, Vulkan, plugins).
 #   V=1                      shows the commands
 #   LINUX_CXX MACOS_CXX WINDOWS_CXX PYTHON EMXX NODE WINE     the tools
 #
@@ -75,7 +77,7 @@ ifeq ($(TARGET_OS),linux)
     CXX_STANDARD     ?= gnu++26
     EXE              :=
     OS_CXXFLAGS      :=
-    OS_LDFLAGS       := -Wl,-rpath,'$$ORIGIN' $(if $(DEBUG),,-static-libgcc -static-libstdc++)
+    OS_LDFLAGS       := $(if $(STATIC),-static $(addprefix -L,$(STATIC_LIBC_DIR)),-Wl,-rpath,'$$ORIGIN' $(if $(DEBUG),,-static-libgcc -static-libstdc++))
     LINK_GROUP_START := -Wl,--start-group
     LINK_GROUP_END   := -Wl,--end-group
     LIBRARY_PATTERNS := *.a *.so
@@ -112,7 +114,7 @@ else
     OPTIMIZATION := -O0 -g3 $(if $(filter windows,$(TARGET_OS)),,-fno-omit-frame-pointer -fsanitize=address,undefined)
 endif
 
-native_dir           = .build/Native/$(1)$(if $(DEBUG),-debug)
+native_dir           = .build/Native/$(1)$(if $(and $(STATIC),$(filter linux,$(1))),-static)$(if $(DEBUG),-debug)
 test_runner_of       = $(call native_dir,$(1))/bin/$(PROJECT)Tests$(if $(filter windows,$(1)),.exe)
 NATIVE_DIR          := $(call native_dir,$(TARGET_OS))
 NATIVE_OBJ_DIR      := $(NATIVE_DIR)/obj

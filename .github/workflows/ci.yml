@@ -22,9 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Linux x86-64, runner: ubuntu-24.04, system: linux, folder: linux, flags: LINUX_CXX=g++-14 }
+          - { name: Linux x86-64, runner: ubuntu-24.04, system: linux, folder: linux-static, flags: LINUX_CXX=g++-14 STATIC=1 }
           - { name: Linux x86-64 (sanitizers), runner: ubuntu-24.04, system: linux, folder: linux-debug, flags: LINUX_CXX=g++-14 DEBUG=1 }
-          - { name: Linux ARM64, runner: ubuntu-24.04-arm, system: linux, folder: linux, flags: LINUX_CXX=g++-14 }
+          - { name: Linux ARM64, runner: ubuntu-24.04-arm, system: linux, folder: linux-static, flags: LINUX_CXX=g++-14 STATIC=1 }
           - { name: macOS ARM64, runner: macos-15, system: macos, folder: macos, flags: "" }
     env:
       SYSTEM: ${{ matrix.system }}
@@ -90,6 +90,29 @@ jobs:
         run: |
           CXX=g++-14 python -m pip install .
           cd "$RUNNER_TEMP" && python -m unittest discover -s "$GITHUB_WORKSPACE/export/PYTHON/tests"
+
+  # Some of the wheels that a release attaches, built and tested the same way: for Windows (clang-cl), the stable ABI and
+  # the free-threaded one; for Pyodide, Python in the browser, the oldest and the newest.
+  wheels:
+    name: Python wheels (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x86-64, runner: windows-2022, platform: windows, builds: cp312-* cp314t-*, cibuildwheel: "cibuildwheel>=3.1,<4" }
+          - { name: Windows ARM64, runner: windows-11-arm, platform: windows, builds: cp312-* cp314t-*, cibuildwheel: "cibuildwheel>=3.1,<4" }
+          - { name: Pyodide, runner: ubuntu-24.04, platform: pyodide, builds: cp313-* cp315-*, cibuildwheel: "cibuildwheel>=4.4,<5" }
+    env:
+      CIBW_BUILD: ${{ matrix.builds }}
+      CIBW_PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install "${{ matrix.cibuildwheel }}"
+      - run: python -m cibuildwheel --output-dir dist
 
   # export/WEB: the Emscripten build, tested under Node.
   web:

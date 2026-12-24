@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Puts a built NewType in a release archive and prints its path.
 #   native: bin/ (the program and the runtime files of the dependencies), lib/libNewType.a, include/NewType/*.hpp
-#   web:    the WebAssembly module of .build/Web
+#   web:    the WebAssembly module of .build/Web and its demo page, which also becomes a single file of its own
 # README.md, VERSION and LICENSE (when present) go along.
 #
 #   package.sh <linux | windows | macos | web> <tag>
@@ -25,6 +25,13 @@ if [ "$os" = web ]; then
     cp .build/Web/*/bin/* "$root/"
     copy_documents "$root"
     (cd dist && zip -qr "$name.zip" "$name")
+    {
+        sed '/^<script type="module">/,$d' "$root/index.html"
+        echo '<script type="text/plain" id="module">'
+        cat "$root/$module.mjs"
+        echo '</script>'
+        sed -n '/^<script type="module">/,$p' "$root/index.html"
+    } > "dist/$module-$tag-demo.html"
     echo "dist/$name.zip"
     exit 0
 fi
@@ -37,6 +44,7 @@ if [ "$architecture" = amd64 ]; then architecture=x86_64; fi
 name="$module-$tag-$os-$architecture"
 root="dist/$name"
 built=".build/Native/$os/bin"
+if [ "$os" = linux ] && [ -d .build/Native/linux-static/bin ]; then built=.build/Native/linux-static/bin; fi
 rm -rf "$root"
 mkdir -p "$root/bin" "$root/lib" "$root/include"
 

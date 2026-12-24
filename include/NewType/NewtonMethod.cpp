@@ -146,21 +146,6 @@ private:
 // unless this limb is too close to 0 or to the base.
 bool tellsIntegerPart(Limb guardLimb, Limb doubt) noexcept { return guardLimb >= doubt && guardLimb < limbBase - doubt; }
 
-// floor(sqrt(square)) for a square from 1 to base^2 - 1: the double is right to 50 bits, one step makes it right to a unit.
-Limb squareRootOfTwoLimbs(Limb high, Limb low) noexcept
-{
-    const Uint128 square = static_cast<Uint128>(high) * limbBase + low;
-    auto root = std::max<Limb>(static_cast<Limb>(std::sqrt(static_cast<double>(square))), 1);
-    root = static_cast<Limb>((root + square / root) / 2);
-    while (static_cast<Uint128>(root) * root > square) {
-        --root;
-    }
-    while (static_cast<Uint128>(root + 1) * (root + 1) <= square) {
-        ++root;
-    }
-    return root;
-}
-
 // |y - base^length / sqrt(D)| <= 2, of length + 1 limbs, for D = number / base^(number.size()) in [1/4, 1); the number has
 // 2 length + 2 limbs or more. From yh of h limbs, 2h >= length + 1, Newton's step y = yh + yh (1 - D yh^2) / 2 leaves three
 // halves of the square of the relative error.
@@ -334,7 +319,7 @@ bool squareRootByNewton(std::span<Limb> root, std::span<const Limb> square)
 {
     const std::size_t length = root.size();
     assert(length >= 6 && square.size() == 2 * length);
-    const Limb factor = normalizationFactor(squareRootOfTwoLimbs(square[2 * length - 1], square[2 * length - 2]));
+    const Limb factor = normalizationFactor(squareRootOfTwoLimbs(static_cast<Uint128>(square[2 * length - 1]) * limbBase + square[2 * length - 2]));
     Limbs number(2 * length);
     [[maybe_unused]] Limb overflow = multiplyByLimb(number, square, factor);
     assert(overflow == 0);
