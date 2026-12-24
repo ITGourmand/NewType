@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The program, the library, the tests and the benchmarks, built and tested on each system.
+  native:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x86-64, runner: ubuntu-24.04, system: linux, folder: linux, flags: LINUX_CXX=g++-14 }
+          - { name: Linux x86-64 (sanitizers), runner: ubuntu-24.04, system: linux, folder: linux-debug, flags: LINUX_CXX=g++-14 DEBUG=1 }
+          - { name: Linux ARM64, runner: ubuntu-24.04-arm, system: linux, folder: linux, flags: LINUX_CXX=g++-14 }
+          - { name: macOS ARM64, runner: macos-15, system: macos, folder: macos, flags: "" }
+    env:
+      SYSTEM: ${{ matrix.system }}
+      FOLDER: ${{ matrix.folder }}
+      FLAGS: ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-toolchain
+      - name: make for this system, make test, then the program
+        run: |
+          read -ra flags <<< "$FLAGS"
+          make -j"$(getconf _NPROCESSORS_ONLN)" "${flags[@]}" "$SYSTEM"
+          make "${flags[@]}" test ONLY="$SYSTEM"
+          ".build/Native/$FOLDER/bin/NewType"
+
+  # Windows: built with the current GCC of MSYS2 (UCRT64) and tested on a real Windows; only system DLLs are needed.
+  windows:
+    name: Windows x86-64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: make
+          pacboy: gcc:p
+      - name: make windows, make test, then the program
+        run: |
+          make -j"$(nproc)" windows
+          make test ONLY=windows
+          .build/Native/windows/bin/NewType.exe
+      - name: Only system DLLs are needed
+        run: |
+          objdump -p .build/Native/windows/bin/NewType.exe | grep "DLL Name"
+          if objdump -p .build/Native/windows/bin/NewType.exe | grep -qiE "DLL Name: (libstdc|libgcc|libwinpthread)"; then
+            echo "::error::NewType.exe depends on a MinGW runtime DLL"
+            exit 1
+          fi
+
+  # export/PYTHON: the module built by the Makefile, then the package installed by pip (scikit-build-core + CMake),
+  # with the oldest and the newest supported Python.
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/linux-toolchain
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install nanobind typing_extensions
+      - run: make -j"$(nproc)" test ONLY=python LINUX_CXX=g++-14 PYTHON=python
+      - name: pip install, then the tests against the installed package
+        run: |
+          CXX=g++-14 python -m pip install .
+          cd "$RUNNER_TEMP" && python -m unittest discover -s "$GITHUB_WORKSPACE/export/PYTHON/tests"
+
+  # export/WEB: the Emscripten build, tested under Node.
+  web:
+    name: WebAssembly
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+        with:
+          version: latest
+      - run: make -j"$(nproc)" test ONLY=web
+
+  # The toolchain of flake.nix, the one of the development machine: "make" (Linux, Windows, Python, WebAssembly), then
+  # "make test", the Windows tests through Wine, then "nix flake check" (the package and its tests). ONLY names the
+  # four parts, so that a tool missing from the shell fails the job instead of leaving a part out.
+  nix:
+    name: Nix toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop --command make -j"$(nproc)" ONLY="linux windows python web"
+      - run: nix develop --command make -j"$(nproc)" test ONLY="linux windows python web"
+      - run: nix flake check -L
+
+  lint:
+    name: Lint (actionlint, shellcheck)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck
+        run: shellcheck .github/scripts/*.sh
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color

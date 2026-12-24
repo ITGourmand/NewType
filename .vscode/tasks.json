@@ -1,0 +1,65 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build everything",
+            "type": "shell",
+            "command": "make -j",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "build native",
+            "type": "shell",
+            "command": "make linux -j",
+            "osx": { "command": "make macos -j" },
+            "windows": { "command": "make windows -j" },
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "build native for debugging",
+            "type": "shell",
+            "command": "make DEBUG=1 linux -j",
+            "osx": { "command": "make DEBUG=1 macos -j" },
+            "windows": { "command": "make DEBUG=1 windows -j" },
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "test everything",
+            "type": "shell",
+            "command": "make test -j",
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "run the program",
+            "type": "process",
+            "command": "${workspaceFolder}/.build/Native/linux/bin/NewType",
+            "osx": { "command": "${workspaceFolder}/.build/Native/macos/bin/NewType" },
+            "windows": { "command": "${workspaceFolder}/.build/Native/windows/bin/NewType.exe" },
+            "dependsOn": ["build native"],
+            "problemMatcher": []
+        },
+        {
+            "label": "benchmark",
+            "type": "shell",
+            "command": "make benchmark -j",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "compilation database for IntelliSense",
+            "type": "shell",
+            "command": "make .build/compile_commands.json",
+            "problemMatcher": []
+        },
+        {
+            "label": "clean",
+            "type": "process",
+            "command": "rm",
+            "args": ["-rf", ".build"],
+            "problemMatcher": []
+        }
+    ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "newtype",
+  "version": "0.0.0",
+  "description": "Exact arbitrary-precision decimal numbers compiled to WebAssembly",
+  "type": "module",
+  "exports": "./newtype.mjs",
+  "files": ["newtype.mjs"]
+}
