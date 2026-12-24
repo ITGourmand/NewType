@@ -1,0 +1,50 @@
+[build-system]
+requires = ["scikit-build-core>=0.11", "nanobind>=2.9", "typing_extensions; python_version < '3.11'"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "newtype"
+dynamic = ["version"]
+description = "Exact numbers of any size: integers, decimals, fractions, roots, pi and functions, and numbers too long to store"
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.30"
+cmake.source-dir = "export/PYTHON"
+wheel.packages = []
+wheel.py-api = "cp312"
+
+[tool.scikit-build.sdist]
+exclude = [
+    "/.build", "/.direnv", "/.envrc", "/.github", "/.gitignore", "/.vscode", "/assets", "/dist", "/export/WEB",
+    "/src", "/tests", "/Makefile", "/flake.lock", "/flake.nix", "__pycache__",
+]
+
+# Visual Studio 2026 needs CMake 4.2; pip fetches it when the installed one is older.
+[[tool.scikit-build.overrides]]
+if.platform-system = "^win32$"
+cmake.version = ">=4.2"
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "VERSION"
+regex = '(?P<value>\d+\.\d+\.\d+\S*)'
+
+[tool.cibuildwheel]
+build-verbosity = 1
+skip = ["*-win32", "*_i686"]
+test-command = "python -m unittest discover -s {package}/export/PYTHON/tests"
+
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "14.0"
+
+# The newest Visual Studio on the machine (CMake's default), with its clang-cl toolset.
+[tool.cibuildwheel.windows.environment]
+CMAKE_GENERATOR_TOOLSET = "ClangCL"

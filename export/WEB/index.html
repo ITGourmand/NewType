@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewType</title>
+<meta name="description" content="Exact numbers of any size, computed in the browser.">
+<style>
+:root {
+    color-scheme: light dark;
+    --paper: light-dark(#fff, #111);
+    --ink: light-dark(#111, #eee);
+    --quiet: light-dark(#666, #999);
+    --rule: light-dark(#ddd, #333);
+    --double: light-dark(#d55e00, #d95926);
+    --NewType: light-dark(#0072b2, #3987e5);
+}
+* { box-sizing: border-box; min-width: 0; }
+body { max-width: 46.5rem; margin: 0 auto; padding: 2.5rem 1rem; background: var(--paper); color: var(--ink); font: 1.0625rem/1.5 Charter, "Bitstream Charter", Cambria, Georgia, serif; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.2; font-weight: 600; }
+p { margin: 0 0 2rem; }
+a { color: inherit; }
+input, output, button, svg, td, #duration { font: 1rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+input:not([type=range]) { padding: .5rem .6rem; border: 1px solid var(--quiet); border-radius: 0; background: transparent; color: inherit; }
+#calculator { display: flex; gap: .5rem 1rem; flex-wrap: wrap; align-items: center; }
+#expression { flex: 1 1 18rem; }
+#digits { width: 6.5rem; }
+#result { display: block; min-height: 3rem; max-height: 50vh; margin-top: .75rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+#duration { min-height: 1.5rem; margin-bottom: .75rem; color: var(--quiet); }
+#examples { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin-bottom: 3rem; }
+button { padding: .35rem 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+figure { margin: 0; opacity: 0; transition: opacity .2s; }
+figcaption { margin-bottom: .75rem; overflow-wrap: anywhere; }
+math { white-space: nowrap; }
+svg { display: block; width: 100%; height: 17rem; font-size: .8125rem; line-height: 1; touch-action: pan-y; }
+svg text { fill: currentColor; }
+.grid { stroke: var(--rule); }
+.curve { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.point { stroke: var(--paper); stroke-width: 2; }
+#step { display: flex; gap: 1rem; align-items: center; }
+#step input { flex: 1; accent-color: var(--quiet); height: 2.75rem; }
+#step output { width: 4.4em; }
+table { border-collapse: collapse; }
+td { padding: .1rem 1rem .1rem 0; vertical-align: top; overflow-wrap: anywhere; }
+td:first-child { overflow-wrap: normal; }
+</style>
+</head>
+<body>
+<h1>NewType</h1>
+<p>Exact numbers of any size, for C++, Python and JavaScript. <a href="https://github.com/ITGourmand/NewType">Source</a></p>
+
+<form id="calculator">
+    <input id="expression" aria-label="Expression" value="pi" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label>digits <input id="digits" type="number" min="1" max="100000" value="50"></label>
+</form>
+<output id="result" for="expression digits"></output>
+<div id="duration"></div>
+<div id="examples"></div>
+
+<figure id="figure">
+    <figcaption>
+        <math><mi>x</mi><mo>+</mo><msup><mn>10</mn><mi>n</mi></msup><mo>−</mo><msup><mn>10</mn><mi>n</mi></msup></math>
+        should give <math><mi>x</mi></math> back. Here <math><mi>x</mi><mo>=</mo></math> <output id="x" for="expression"></output>
+    </figcaption>
+    <svg id="plot" role="img" aria-label="With NewType the result stays at x; with doubles it falls to 0 once 10ⁿ has sixteen digits more than x"></svg>
+    <label id="step"><output id="shownStep"></output><input id="chosenStep" type="range" min="0" aria-label="n"></label>
+    <table><tbody id="values"></tbody></table>
+</figure>
+
+<script type="module">
+const examples = ['0.1 + 0.2', '1/7', '2^64 - 1', '2^200', 'sqrt(2)', 'pi'];
+const margin = { left: 20, right: 66, top: 12, bottom: 30 };
+const element = (id) => document.getElementById(id);
+
+// The calculations run in a worker: the page never waits for them, and a new expression ends the one in progress.
+const calculations = () => {
+    let library;
+
+    // (x + 10^n) - 10^n, where x is the last result, with doubles and with NewType: as texts and as multiples of |x|.
+    const figureOf = (calculator) => {
+        const x = calculator.valueOf('ans');
+        const nearest = x.toDouble();
+        const unit = Math.abs(nearest) || 1;
+        const lastStep = 24 + (unit < Infinity ? Math.max(Math.ceil(Math.log10(unit)), 0) : 0);
+        const valuesOf = (valueAt) => Array.from({ length: lastStep + 1 }, (_, n) => valueAt(n));
+        calculator.setValue('x', x);
+        calculator.digits = 17;
+        calculator.maximumCharacters = 80;
+        const textOf = (expression) => calculator.evaluate(expression).split('\n')[0];
+        const doubles = valuesOf((n) => {
+            const value = nearest + Number(`1e${n}`) - Number(`1e${n}`);
+            return { multiple: value / unit, text: `${value}` };
+        });
+        const exactNumbers = valuesOf((n) => {
+            const text = textOf(`(x + 10^${n}) - 10^${n}`);
+            const error = calculator.valueOf('ans').subtract(x).toDouble();
+            return { multiple: x.sign() + error / unit, text };
+        });
+        return { x: textOf('x'), sign: x.sign(), lastStep, curves: [{ name: 'double', values: doubles }, { name: 'NewType', values: exactNumbers }] };
+    };
+
+    onmessage = async ({ data: { address, expression, digits } }) => {
+        const answer = {};
+        try {
+            library ??= import(address).then((module) => module.default());
+            const calculator = new (await library).Calculator();
+            calculator.digits = digits;
+            calculator.maximumCharacters = 200000;
+            const start = performance.now();
+            answer.text = calculator.evaluate(expression);
+            answer.duration = performance.now() - start;
+            const isNumber = /^[-=\d]/.test(answer.text.split('\n').pop());
+            answer.figure = isNumber ? figureOf(calculator) : undefined;
+        } catch (error) {
+            answer.text ??= error.message;
+        }
+        postMessage(answer);
+    };
+};
+
+let worker;
+let isBusy = false;
+let figure;
+
+function startWorker() {
+    worker?.terminate();
+    worker = new Worker(URL.createObjectURL(new Blob([`(${calculations})()`], { type: 'text/javascript' })), { type: 'module' });
+    worker.onmessage = ({ data }) => {
+        isBusy = false;
+        show(data);
+    };
+}
+
+function evaluate() {
+    const expression = element('expression').value;
+    if (isBusy) {
+        startWorker();
+    }
+    isBusy = expression.trim() !== '';
+    if (isBusy) {
+        element('duration').textContent = '…';
+        const digits = Math.min(Math.max(Math.round(element('digits').valueAsNumber) || 1, 1), 100000);
+        worker.postMessage({ address: new URL('newtype.mjs', document.baseURI).href, expression, digits });
+    } else {
+        show({ text: '' });
+    }
+}
+
+// The last figure stays, faded, behind an answer that is not a number.
+function show(answer) {
+    const { text, duration } = answer;
+    element('result').textContent = text;
+    element('duration').textContent = duration === undefined ? '' : `${duration < 10 ? duration.toFixed(1) : Math.round(duration)} ms`;
+    figure = answer.figure ?? figure;
+    element('figure').style.opacity = answer.figure ? 1 : figure ? 0.3 : 0;
+    if (answer.figure) {
+        element('x').textContent = figure.x;
+        element('chosenStep').max = figure.lastStep;
+        element('chosenStep').value = figure.lastStep;
+        drawPlot();
+    }
+}
+
+function drawPlot() {
+    const { sign, lastStep, curves } = figure;
+    const step = element('chosenStep').valueAsNumber;
+    const { clientWidth: width, clientHeight: height } = element('plot');
+    const [right, bottom] = [width - margin.right, height - margin.bottom];
+    const multiples = curves.flatMap(({ values }) => values.map(({ multiple }) => multiple)).filter(Number.isFinite);
+    const [lowest, highest] = [Math.min(0, ...multiples), Math.max(0, ...multiples)];
+    const xOf = (n) => margin.left + (right - margin.left) * n / lastStep;
+    const yOf = (multiple) => margin.top + (bottom - margin.top) * (highest - multiple) / (highest - lowest || 1);
+    const spacing = [5, 10, 20, 50, 100].find((candidate) => lastStep <= 5 * candidate);
+    const ticks = Array.from({ length: Math.floor(lastStep / spacing) + 1 }, (_, index) => index * spacing);
+
+    // A double that overflows has no point.
+    const lines = curves.map(({ name, values }) => {
+        const points = values.map(({ multiple }, n) => [xOf(n), yOf(multiple)]).filter(([, y]) => Number.isFinite(y));
+        return { name, points, nameHeight: points.at(-1)?.[1] };
+    });
+    const [double, exact] = lines;
+    if (Math.abs(double.nameHeight - exact.nameHeight) < 16) {
+        double.nameHeight = exact.nameHeight + 16;
+    }
+
+    element('plot').innerHTML = [
+        ...[...new Map([[0, '0'], [sign, 'x']])].map(([multiple, label]) => `<path class="grid" d="M${margin.left} ${yOf(multiple)}H${right}"/><text y="${yOf(multiple)}" dominant-baseline="central">${label}</text>`),
+        ...ticks.map((n) => `<text x="${xOf(n)}" y="${height - 6}" text-anchor="middle">${n}</text>`),
+        `<text x="${right + 20}" y="${height - 6}">n</text>`,
+        `<path class="grid" d="M${xOf(step)} ${margin.top}V${bottom}"/>`,
+        ...lines.map(({ name, points }) => `<polyline class="curve" stroke="var(--${name})" points="${points.join(' ')}"/>`),
+        ...lines.filter(({ points }) => step < points.length).map(({ name, points }) => `<circle class="point" r="5" fill="var(--${name})" cx="${points[step][0]}" cy="${points[step][1]}"/>`),
+        ...lines.filter(({ points }) => points.length > 0).map(({ name, nameHeight }) => `<text x="${right + 8}" y="${nameHeight}" dominant-baseline="central">${name}</text>`),
+    ].join('');
+    element('shownStep').textContent = `n = ${step}`;
+    element('values').innerHTML = curves.map(({ name, values }) => `<tr><td>${name}</td><td>${values[step].text}</td></tr>`).join('');
+}
+
+element('examples').append(...examples.map((example) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = example;
+    button.onclick = () => {
+        element('expression').value = example;
+        evaluate();
+    };
+    return button;
+}));
+element('calculator').oninput = evaluate;
+element('calculator').onsubmit = (event) => event.preventDefault();
+element('chosenStep').oninput = () => figure && drawPlot();
+element('plot').onpointermove = (event) => {
+    const { left, width } = element('plot').getBoundingClientRect();
+    element('chosenStep').value = Math.round((event.clientX - left - margin.left) / (width - margin.left - margin.right) * element('chosenStep').max);
+    element('chosenStep').oninput();
+};
+new ResizeObserver(() => figure && drawPlot()).observe(element('plot'));
+
+startWorker();
+evaluate();
+</script>
+</body>
+</html>
